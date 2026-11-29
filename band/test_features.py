@@ -1060,5 +1060,24 @@ check("tr'ye dönüş", (server.config["lang"], state_now()["lang"], i18n.lang()
 check("gerçek ayar dosyasına dokunulmadı", "weather" in json.loads((tmp / "config.json").read_text()), True)
 httpd.shutdown()
 
+# --- tartı ölçümü: scale tablosuna sonradan sütun eklendi (fat_shown); kayıt yine de yazılmalı ---
+# (29 Kasım 2026: adsız VALUES yüzünden her tartılma hata verip sessizce yarım kalıyordu.)
+_decode, server.scale.decode = server.scale.decode, lambda *a: frame
+ref = server.config["profile"]["weight"]
+frame = {"counter": 7, "weight": ref + 0.4, "heart_rate": 66, "impedance_low": 480.0}
+check("tartı: kilo paketi kaydedilir", (server.scale_frame(b"x") or {}).get("weight"), ref + 0.4)
+frame = {"counter": 8, "impedance_high": 430.0}
+server.scale_frame(b"x")
+check("tartı: satır tam yazılır",
+      db.execute("SELECT kg, hr, imp_low, imp_high, fat_shown FROM scale ORDER BY ts DESC LIMIT 1").fetchone(),
+      (ref + 0.4, 66, 480.0, 430.0, None))
+check("tartı: profil ve olay güncellenir",
+      (server.config["profile"]["weight"], db.execute("SELECT kind FROM events ORDER BY rowid DESC LIMIT 1").fetchone()[0]),
+      (ref + 0.4, "scale"))
+frame = {"counter": 9, "weight": ref + 40, "heart_rate": 70, "impedance_low": 500.0}
+check("tartı: başka birinin ölçümü kaydedilmez",
+      (server.scale_frame(b"x"), db.execute("SELECT COUNT(*) FROM scale").fetchone()[0]), (None, 1))
+server.scale.decode = _decode
+
 shutil.rmtree(tmp, ignore_errors=True)
 print(f"\n{ran} denetim geçti")

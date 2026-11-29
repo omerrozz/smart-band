@@ -1201,6 +1201,7 @@ def phone_id(key: str) -> int:
 # --- tartı (Xiaomi S400): telefon, tartının şifreli yayınını dinleyip servis verisini buraya verir ---
 SCALE_OTHER_KG = 12     # profildeki kilodan bu kadar farklıysa başka biri tartılmıştır; kaydedilmez
 SCALE_PAIR = 120        # aynı tartılmanın iki paketi (kilo ve 250 kHz empedans) en çok bu kadar saniye arayla gelir
+SCALE_INSERT = "INSERT OR REPLACE INTO scale (ts, kg, hr, imp_low, imp_high) VALUES (?,?,?,?,?)"
 scale_lock = threading.Lock()
 scale_seen: dict = {"key": None, "at": 0.0, "row": None, "high": None, "high_at": 0.0}
 
@@ -1233,8 +1234,8 @@ def scale_frame(data: bytes) -> dict | None:
             high = scale_seen["high"] if now - scale_seen["high_at"] < SCALE_PAIR else None
             with store.lock:
                 store.db.execute("INSERT OR REPLACE INTO weights VALUES (?,?)", (ts, kg))
-                store.db.execute("INSERT OR REPLACE INTO scale VALUES (?,?,?,?,?)",
-                                 (ts, kg, r.get("heart_rate"), r.get("impedance_low"), high))
+                # sütunlar adıyla: tabloya sonradan sütun eklenince (fat_shown) adsız VALUES hata veriyordu
+                store.db.execute(SCALE_INSERT, (ts, kg, r.get("heart_rate"), r.get("impedance_low"), high))
                 store.db.commit()
             scale_seen.update(row=ts, high=None)
             config["profile"]["weight"] = kg
